@@ -34,7 +34,9 @@ def _load_flash_attention_3():
         os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
         from kernels import get_kernel
         return get_kernel('varunneal/flash-attention-3').flash_attn_interface
-    except Exception:
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).info(f"Flash Attention 3 not available, using SDPA fallback: {e}")
         return None
 
 
