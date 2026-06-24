@@ -159,6 +159,12 @@ def get_dist_info():
     else:
         return False, 0, 0, 1
 
+def ddp_all_reduce_sum(*tensors):
+    """All-reduce (SUM) one or more tensors across ranks if DDP is active."""
+    if is_ddp_initialized():
+        for t in tensors:
+            dist.all_reduce(t, op=dist.ReduceOp.SUM)
+
 def autodetect_device_type():
     # prefer to use CUDA if available, otherwise use MPS, otherwise fallback on CPU
     if torch.cuda.is_available():
@@ -207,10 +213,61 @@ def compute_init(device_type="cuda"): # cuda|cpu|mps
 
     return is_ddp_requested, ddp_rank, ddp_local_rank, ddp_world_size, device
 
+def get_synchronize_fn(device_type):
+    """Return the appropriate synchronize function for the device type."""
+    return torch.cuda.synchronize if device_type == "cuda" else lambda: None
+
+def get_max_memory_fn(device_type):
+    """Return a function that reports peak memory usage for the device type."""
+    return torch.cuda.max_memory_allocated if device_type == "cuda" else lambda: 0
+
+def get_gpu_info(device_type):
+    """Return (gpu_device_name, gpu_peak_flops) for MFU calculations."""
+    if device_type == "cuda":
+        gpu_device_name = torch.cuda.get_device_name(0)
+        gpu_peak_flops = get_peak_flops(gpu_device_name)
+        print0(f"GPU: {gpu_device_name} | Peak FLOPS (BF16): {gpu_peak_flops:.2e}")
+        return gpu_device_name, gpu_peak_flops
+    return "", float('inf')
+
 def compute_cleanup():
     """Companion function to compute_init, to clean things up before script exit"""
     if is_ddp_initialized():
         dist.destroy_process_group()
+
+def training_gc_step(step, is_first_step=None, gc_interval=5000):
+    """Manage garbage collection during training.
+    Call after each step. On the first step we aggressively collect and freeze;
+    on subsequent steps we only collect periodically to avoid GC pauses.
+    If is_first_step is None, defaults to (step == 1)."""
+    import gc
+    if is_first_step is None:
+        is_first_step = (step == 1)
+    if is_first_step:
+        gc.collect()
+        gc.freeze()
+        gc.disable()
+    elif step % gc_interval == 0:
+        gc.collect()
+
+def optimizer_step(optimizer, model, scaler=None):
+    """Step the optimizer with optional GradScaler, synchronizing inf flags across DDP ranks."""
+    if scaler is not None:
+        scaler.unscale_(optimizer)
+        if is_ddp_initialized():
+            for v in scaler._found_inf_per_device(optimizer).values():
+                dist.all_reduce(v, op=dist.ReduceOp.MAX)
+        scaler.step(optimizer)
+        scaler.update()
+    else:
+        optimizer.step()
+    model.zero_grad(set_to_none=True)
+
+def init_wandb(run_name, project, config, master_process=True):
+    """Initialize wandb or return a DummyWandb if run_name is 'dummy' or not master process."""
+    import wandb
+    use_dummy = run_name == "dummy" or not master_process
+    return DummyWandb() if use_dummy else wandb.init(project=project, name=run_name, config=config)
 
 class DummyWandb:
     """Useful if we wish to not use wandb but have all the same signatures"""

@@ -131,6 +131,31 @@ def render_mc(question, letters, choices):
     return query
 
 
+# -----------------------------------------------------------------------------
+# ChatCORE evaluation configuration (shared between chat_sft.py and chat_eval.py)
+
+CHATCORE_TASKS = ['ARC-Easy', 'ARC-Challenge', 'MMLU', 'GSM8K', 'HumanEval', 'SpellingBee']
+CHATCORE_CATEGORICAL_TASKS = {'ARC-Easy', 'ARC-Challenge', 'MMLU'}
+CHATCORE_BASELINE_ACCURACIES = {
+    'ARC-Easy': 0.25,
+    'ARC-Challenge': 0.25,
+    'MMLU': 0.25,
+    'GSM8K': 0.0,
+    'HumanEval': 0.0,
+    'SpellingBee': 0.0,
+}
+
+def chatcore_centered_accuracy(task_results, tasks=None):
+    """Compute ChatCORE centered mean accuracy over given tasks.
+    Each task accuracy is rescaled so random baseline maps to 0 and perfect to 1."""
+    tasks = tasks if tasks is not None else list(task_results.keys())
+    return sum(
+        (task_results[t] - CHATCORE_BASELINE_ACCURACIES[t]) / (1.0 - CHATCORE_BASELINE_ACCURACIES[t])
+        for t in tasks
+    ) / len(tasks)
+
+# -----------------------------------------------------------------------------
+
 if __name__ == "__main__":
     # very lightweight test of slicing
     from tasks.mmlu import MMLU
