@@ -29,7 +29,9 @@ from dotenv import load_dotenv
 from nanochat.common import get_base_dir
 
 load_dotenv()
-api_key = os.environ["OPENROUTER_API_KEY"]
+api_key = os.getenv("OPENROUTER_API_KEY")
+if not api_key:
+    raise SystemExit("Error: OPENROUTER_API_KEY not set. Add it to .env or export it as an environment variable.")
 
 url = "https://openrouter.ai/api/v1/chat/completions"
 headers = {
