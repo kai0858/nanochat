@@ -13,30 +13,35 @@ import psutil
 import torch
 
 def run_command(cmd):
-    """Run a shell command and return output, or None if it fails."""
+    """Run a command and return output, or None if it fails.
+
+    Accepts either a list (executed directly without a shell) or a string
+    (executed via shell, needed for pipelines and glob expansion).
+    """
     try:
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=5)
+        use_shell = isinstance(cmd, str)
+        result = subprocess.run(cmd, shell=use_shell, capture_output=True, text=True, timeout=5)
         # Return stdout if we got output (even if some files in xargs failed)
         if result.stdout.strip():
             return result.stdout.strip()
         if result.returncode == 0:
             return ""
         return None
-    except:
+    except Exception:
         return None
 
 def get_git_info():
     """Get current git commit, branch, and dirty status."""
     info = {}
-    info['commit'] = run_command("git rev-parse --short HEAD") or "unknown"
-    info['branch'] = run_command("git rev-parse --abbrev-ref HEAD") or "unknown"
+    info['commit'] = run_command(["git", "rev-parse", "--short", "HEAD"]) or "unknown"
+    info['branch'] = run_command(["git", "rev-parse", "--abbrev-ref", "HEAD"]) or "unknown"
 
     # Check if repo is dirty (has uncommitted changes)
-    status = run_command("git status --porcelain")
+    status = run_command(["git", "status", "--porcelain"])
     info['dirty'] = bool(status) if status is not None else False
 
     # Get commit message
-    info['message'] = run_command("git log -1 --pretty=%B") or ""
+    info['message'] = run_command(["git", "log", "-1", "--pretty=%B"]) or ""
     info['message'] = info['message'].split('\n')[0][:80]  # First line, truncated
 
     return info
