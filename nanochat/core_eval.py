@@ -11,6 +11,8 @@ from jinja2 import Template
 import torch
 import torch.distributed as dist
 
+from nanochat.common import ddp_all_reduce_sum
+
 # -----------------------------------------------------------------------------
 # Prompt rendering utilities
 
@@ -256,7 +258,7 @@ def evaluate_task(model, tokenizer, data, device, task_meta):
     # sync results across all the processes if running distributed
     if world_size > 1:
         dist.barrier()
-        dist.all_reduce(correct, op=dist.ReduceOp.SUM)
+        ddp_all_reduce_sum(correct)
     # compute the mean
     mean_correct = correct.mean().item()
     return mean_correct
