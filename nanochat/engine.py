@@ -25,7 +25,7 @@ from nanochat.checkpoint_manager import load_model
 @contextmanager
 def timeout(duration, formula):
     def timeout_handler(signum, frame):
-        raise Exception(f"'{formula}': timed out after {duration} seconds")
+        raise TimeoutError(f"'{formula}': timed out after {duration} seconds")
 
     signal.signal(signal.SIGALRM, timeout_handler)
     signal.alarm(duration)
@@ -38,9 +38,8 @@ def eval_with_timeout(formula, max_time=3):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", SyntaxWarning)
                 return eval(formula, {"__builtins__": {}}, {})
-    except Exception as e:
+    except (TimeoutError, ValueError, TypeError, SyntaxError, ZeroDivisionError, OverflowError) as e:
         signal.alarm(0)
-        # print(f"Warning: Failed to eval {formula}, exception: {e}") # it's ok ignore wrong calculator usage
         return None
 
 def use_calculator(expr):
